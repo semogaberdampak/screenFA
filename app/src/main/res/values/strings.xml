@@ -70,6 +70,12 @@
     <string name="disconnect">Disconnect</string>
     <string name="disconnect_ask">The connection is detected to be disconnected, please exit and reconnect</string>
 
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_message">Version %1$s is available (current version %2$s). Download and install now?</string>
+    <string name="update_action_install">Download & install</string>
+    <string name="update_downloading">Downloading update…</string>
+    <string name="update_download_failed">Could not download the update. Check your internet connection and try again.</string>
+
     <string name="need_register">Registration required</string>
 
     <string name="more_settings">More Settings ▼</string>

@@ -299,6 +299,8 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             if (scrollView != null) {
                 scrollView.setVisibility(View.INVISIBLE);
             }
+        } else {
+            UpdateManager.checkOnLaunch(this);
         }
     }
 
@@ -1352,6 +1354,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             registerReceiver(usbPermissionReceiver, new IntentFilter(ACTION_USB_PERMISSION));
         } catch (Exception ignored) {
         }
+        UpdateManager.installPendingIfAllowed(this);
         if (first_time) {
             startStatusMonitor();
         }

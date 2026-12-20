@@ -137,10 +137,10 @@ public class VideoDecoder {
 
         @Override
         public void run() {
-            try {
-                MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-                while (mIsRunning.get()) {
-                    if (mIsConfigured.get()) {
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            while (mIsRunning.get()) {
+                try {
+                    if (mIsConfigured.get() && mCodec != null) {
                         int index = mCodec.dequeueOutputBuffer(info, 0);
                         if (index >= 0) {
                             // setting true is telling system to render frame onto Surface
@@ -156,9 +156,14 @@ public class VideoDecoder {
                         } catch (InterruptedException ignore) {
                         }
                     }
+                } catch (IllegalStateException e) {
+                    // The codec may be reconfigured while rendering: keep the thread alive.
+                    Log.e(TAG, "VideoDecoder output loop error: " + e.getMessage());
+                    try {
+                        Thread.sleep(5);
+                    } catch (InterruptedException ignore) {
+                    }
                 }
-            } catch (IllegalStateException e) {
-                Log.e(TAG, "VideoDecoder output loop failed: " + e.getMessage());
             }
 
         }

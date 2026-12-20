@@ -28,7 +28,40 @@ public final class DroidConnection implements Closeable {
         this.socket = socket;
 
         inputStream = new DataInputStream(socket.getInputStream());
-        outputStream = socket.getOutputStream();
+        outputStream = new SynchronizedOutputStream(socket.getOutputStream());
+    }
+
+    /**
+     * Video and audio are written from different threads to the same socket.
+     * Each packet must be written as one uninterrupted block, otherwise the
+     * client reads a corrupt packet size and the connection breaks.
+     */
+    private static final class SynchronizedOutputStream extends OutputStream {
+        private final OutputStream out;
+
+        SynchronizedOutputStream(OutputStream out) {
+            this.out = out;
+        }
+
+        @Override
+        public synchronized void write(int b) throws IOException {
+            out.write(b);
+        }
+
+        @Override
+        public synchronized void write(byte[] b) throws IOException {
+            out.write(b);
+        }
+
+        @Override
+        public synchronized void write(byte[] b, int off, int len) throws IOException {
+            out.write(b, off, len);
+        }
+
+        @Override
+        public synchronized void flush() throws IOException {
+            out.flush();
+        }
     }
 
 

@@ -14,11 +14,14 @@ android {
         buildConfig true
     }
 
+    def overrideVersionName = project.findProperty("versionName") ?: System.getenv("VERSION_NAME") ?: "1.7.1"
+    def overrideVersionCode = (project.findProperty("versionCode") ?: System.getenv("VERSION_CODE") ?: "38").toString().toInteger()
+
     defaultConfig {
         minSdkVersion 21
         targetSdkVersion 31
-        versionCode 37
-        versionName "1.7.0"
+        versionCode overrideVersionCode
+        versionName overrideVersionName.toString()
         testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
     }
 

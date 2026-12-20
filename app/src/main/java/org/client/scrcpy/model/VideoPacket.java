@@ -109,6 +109,9 @@ public class VideoPacket extends MediaPacket<VideoPacket> {
 
     public static StreamSettings getStreamSettings(byte[] buffer, boolean hevc) {
         StreamSettings streamSettings = new StreamSettings();
+        if (buffer == null || buffer.length == 0) {
+            return streamSettings;
+        }
         if (hevc) {
             // HEVC MediaCodec expects VPS/SPS/PPS together in csd-0
             streamSettings.sps = ByteBuffer.wrap(buffer);
@@ -116,29 +119,50 @@ public class VideoPacket extends MediaPacket<VideoPacket> {
             return streamSettings;
         }
 
-        byte[] sps, pps;
-
-        ByteBuffer spsPpsBuffer = ByteBuffer.wrap(buffer);
-        if (spsPpsBuffer.getInt() == 0x00000001) {
-            System.out.println("parsing sps/pps");
-        } else {
-            System.out.println("something is amiss?");
+        // First NAL starts at the first Annex-B start code.
+        int firstStart = findStartCode(buffer, 0);
+        if (firstStart < 0) {
+            // Not Annex-B: pass the buffer as-is.
+            streamSettings.sps = ByteBuffer.wrap(buffer);
+            return streamSettings;
         }
-        int ppsIndex = 0;
-        while (!(spsPpsBuffer.get() == 0x00 && spsPpsBuffer.get() == 0x00 && spsPpsBuffer.get() == 0x00 && spsPpsBuffer.get() == 0x01)) {
-
+        int firstNal = firstStart + startCodeLength(buffer, firstStart);
+        // Find the start code of the PPS (second NAL).
+        int secondStart = findStartCode(buffer, firstNal);
+        if (secondStart < 0) {
+            // Only one NAL present (some encoders send SPS and PPS separately).
+            streamSettings.sps = ByteBuffer.wrap(buffer);
+            return streamSettings;
         }
-        ppsIndex = spsPpsBuffer.position();
-        sps = new byte[ppsIndex - 4];
+
+        byte[] sps = new byte[secondStart];
         System.arraycopy(buffer, 0, sps, 0, sps.length);
-        ppsIndex -= 4;
-        pps = new byte[buffer.length - ppsIndex];
-        System.arraycopy(buffer, ppsIndex, pps, 0, pps.length);
+        byte[] pps = new byte[Math.max(0, buffer.length - secondStart)];
+        if (pps.length > 0) {
+            System.arraycopy(buffer, secondStart, pps, 0, pps.length);
+        }
 
         streamSettings.sps = ByteBuffer.wrap(sps, 0, sps.length);
-        streamSettings.pps = ByteBuffer.wrap(pps, 0, pps.length);
-
+        streamSettings.pps = pps.length > 0 ? ByteBuffer.wrap(pps, 0, pps.length) : null;
         return streamSettings;
+    }
+
+    private static int startCodeLength(byte[] buffer, int startCodePos) {
+        return (startCodePos + 3 < buffer.length && buffer[startCodePos + 3] == 0x01) ? 4 : 3;
+    }
+
+    private static int findStartCode(byte[] buffer, int from) {
+        for (int i = Math.max(0, from); i + 2 < buffer.length; i++) {
+            if (buffer[i] == 0x00 && buffer[i + 1] == 0x00) {
+                if (buffer[i + 2] == 0x01) {
+                    return i;
+                }
+                if (i + 3 < buffer.length && buffer[i + 2] == 0x00 && buffer[i + 3] == 0x01) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     public byte[] toByteArray() {

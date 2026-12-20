@@ -509,7 +509,8 @@ public class Scrcpy extends Service {
                     waitEvent = false;
                     dataInputStream.readFully(packetSize, 0, 4);
                     int size = ByteUtils.bytesToInt(packetSize);
-                    if (size > 4 * 1024 * 1024) {  // 如果单个数据包大于 4m ，直接断开连接
+                    if (size <= 0 || size > 4 * 1024 * 1024) {  // 如果单个数据包大于 4m ，直接断开连接
+                        Log.e("Scrcpy", "Invalid packet size: " + size);
                         if (serviceCallbacks != null) {
                             serviceCallbacks.errorDisconnect();
                         }
@@ -553,7 +554,7 @@ public class Scrcpy extends Service {
                         if (videoPacket.flag == VideoPacket.Flag.END) {
                             // need close stream
                             Log.e("Scrcpy", "END ... ");
-                        } else if (videoPacket.flag != VideoPacket.Flag.CONFIG) {
+                        } else if (videoPacket.flag != null && videoPacket.flag != VideoPacket.Flag.CONFIG) {
                             // Log.e("Scrcpy", "videoPacket presentationTimeStamp ... " + videoPacket.presentationTimeStamp);
                             if (lastVideoOffset == 0) {
                                 lastVideoOffset = System.currentTimeMillis() - (videoPacket.presentationTimeStamp / 1000);
@@ -615,6 +616,19 @@ public class Scrcpy extends Service {
             } catch (IOException e) {
                 Log.e("Scrcpy", "IOException: " + e.getMessage());
                 e.printStackTrace();
+                // The socket is closed or reset: stop the loop and tell the UI.
+                if (LetServceRunning.get()) {
+                    LetServceRunning.set(false);
+                    if (serviceCallbacks != null) {
+                        serviceCallbacks.errorDisconnect();
+                    }
+                }
+                return;
+            } catch (RuntimeException e) {
+                // A bad packet or decoder failure must not kill the connection.
+                Log.e("Scrcpy", "Packet handling failed: " + e);
+                e.printStackTrace();
+                pendingConfigure = true;
             } finally {
                 if (waitEvent) {
                     Thread.sleep(5);
