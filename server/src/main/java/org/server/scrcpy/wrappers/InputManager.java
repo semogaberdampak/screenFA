@@ -28,14 +28,20 @@ public final class InputManager {
 
     public static boolean setDisplayId(InputEvent event, int displayId) {
         try {
-            Method method = InputEvent.class.getMethod("setDisplayId", int.class);
+            Method method = InputEvent.class.getDeclaredMethod("setDisplayId", int.class);
+            method.setAccessible(true);
             method.invoke(event, displayId);
             return true;
-        } catch (NoSuchMethodException e) {
-            return true;
         } catch (Exception e) {
-            Ln.e("Could not set displayId on input event", e);
-            return false;
+            try {
+                java.lang.reflect.Field field = InputEvent.class.getDeclaredField("mDisplayId");
+                field.setAccessible(true);
+                field.setInt(event, displayId);
+                return true;
+            } catch (Exception fallback) {
+                Ln.e("Could not set displayId on input event", e);
+                return false;
+            }
         }
     }
 

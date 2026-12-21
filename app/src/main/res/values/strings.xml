@@ -10,6 +10,8 @@
     <string name="flip_horizontal">Flip H</string>
     <string name="flip_vertical">Flip V</string>
     <string name="sleep_mode">Sleep</string>
+    <string name="fullscreen">Fullscreen</string>
+    <string name="exit_fullscreen">Exit full</string>
     <string name="sleep_hint">Battery saver active\nDouble-tap the screen to resume</string>
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>

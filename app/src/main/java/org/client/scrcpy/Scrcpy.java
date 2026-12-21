@@ -63,6 +63,8 @@ public class Scrcpy extends Service {
     private boolean socket_status = false;
 
     private String videoMimeType = "video/avc";
+    private volatile boolean flipHorizontal = false;
+    private volatile boolean flipVertical = false;
 
     private DataInputStream socketInputStream = null;
     private DataOutputStream socketOutputStream = null;
@@ -75,6 +77,20 @@ public class Scrcpy extends Service {
 
     public void setServiceCallbacks(ServiceCallbacks callbacks) {
         serviceCallbacks = callbacks;
+    }
+
+    public void setFlip(boolean horizontal, boolean vertical) {
+        flipHorizontal = horizontal;
+        flipVertical = vertical;
+    }
+
+    private void applyFlip(int[] mapped, float remoteW, float remoteH) {
+        if (flipHorizontal) {
+            mapped[0] = Math.max(0, (int) remoteW - 1 - mapped[0]);
+        }
+        if (flipVertical) {
+            mapped[1] = Math.max(0, (int) remoteH - 1 - mapped[1]);
+        }
     }
 
     public void setParms(Surface NewSurface, int NewWidth, int NewHeight) {
@@ -209,12 +225,14 @@ public class Scrcpy extends Service {
                 int currentPointerId = touch_event.getPointerId(i);
                 int[] mapped = mapTouchToRemote(touch_event.getX(i), touch_event.getY(i),
                         displayW, displayH, remoteW, remoteH);
+                applyFlip(mapped, remoteW, remoteH);
                 sendTouchEvent(touch_event.getAction(), touch_event.getButtonState(),
                         mapped[0], mapped[1], currentPointerId);
             }
         } else {
             int[] mapped = mapTouchToRemote(touch_event.getX(), touch_event.getY(),
                     displayW, displayH, remoteW, remoteH);
+            applyFlip(mapped, remoteW, remoteH);
             if (actionMasked == MotionEvent.ACTION_DOWN) {
                 Log.i("Scrcpy", "touch DOWN " + mapped[0] + "," + mapped[1]
                         + " surface=" + displayW + "x" + displayH

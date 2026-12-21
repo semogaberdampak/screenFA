@@ -152,7 +152,11 @@ public class EventController {
 
     public void control() throws IOException {
         // on start, turn screen on
-        turnScreenOn();
+        try {
+            turnScreenOn();
+        } catch (Throwable t) {
+            Log.e("Scrcpy", "turnScreenOn failed", t);
+        }
 
         while (true) {
             //           handleEvent();
@@ -168,8 +172,9 @@ public class EventController {
                             break;
                     }
                 }
-            } catch (Exception e) {
-                Log.e("Scrcpy", "error : " + e);
+            } catch (Throwable e) {
+                // Never let one bad input event kill the event controller thread.
+                Log.e("Scrcpy", "error : " + e, e);
             }
         }
     }
@@ -313,7 +318,15 @@ public class EventController {
     }
 
     private boolean injectEvent(InputEvent event) {
-        return device.injectInputEvent(event, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
+        boolean ok = device.injectInputEvent(event, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
+        if (!ok) {
+            // Some Android versions reject ASYNC for shell-injected touch events.
+            ok = device.injectInputEvent(event, InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_RESULT);
+        }
+        if (!ok) {
+            Ln.w("injectEvent failed for " + event);
+        }
+        return ok;
     }
 
     private boolean turnScreenOn() {

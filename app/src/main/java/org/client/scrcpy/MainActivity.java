@@ -43,9 +43,9 @@ import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.LayoutInflater;
+import android.graphics.SurfaceTexture;
 import android.view.Surface;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
@@ -106,9 +106,10 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private int videoFrameRate = 60;
     private Context context;
     private String serverAdr = null;
-    private SurfaceView surfaceView;
+    private TextureView surfaceView;
+    private SurfaceTexture surfaceTexture;
     private Surface surface;
-    private SurfaceHolder.Callback surfaceCallback;
+    private TextureView.SurfaceTextureListener surfaceCallback;
     private Scrcpy scrcpy;
     private long timestamp = 0;
 
@@ -118,10 +119,12 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private boolean flipHorizontal = false;
     private boolean flipVertical = false;
     private boolean sleeping = false;
+    private boolean fullscreenMode = false;
     private View mirrorControls;
     private View sleepOverlay;
     private Button flipHButton;
     private Button flipVButton;
+    private Button fullscreenButton;
     private GestureDetector sleepGestureDetector;
 
 // USB ADB support
@@ -235,13 +238,15 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             e.printStackTrace();
         }
         if (surfaceView != null && surfaceCallback != null) {
-            surfaceView.getHolder().removeCallback(surfaceCallback);
+            surfaceView.setSurfaceTextureListener(null);
             surfaceView = null;
         }
         surfaceCallback = null;
         if (surface != null) {
+            surface.release();
             surface = null;
         }
+        surfaceTexture = null;
         serviceBound = false;
         scrcpy_main();
 
@@ -960,17 +965,6 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         }
     }
 
-    private void applyMirrorImmersiveMode() {
-        final View decorView = getWindow().getDecorView();
-        decorView.setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-    }
-
     private void refreshMirrorLayout() {
         if (linearLayout == null || scrcpy == null) {
             return;
@@ -979,12 +973,8 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         linearLayout.post(() -> {
             if (serviceBound && scrcpy != null) {
                 set_display_nd_touch();
-                if (surfaceView != null) {
-                    Surface currentSurface = surfaceView.getHolder().getSurface();
-                    if (isSurfaceReady(currentSurface)) {
-                        surface = currentSurface;
-                        scrcpy.setParms(surface, screenWidth, screenHeight);
-                    }
+                if (surface != null && isSurfaceReady(surface)) {
+                    scrcpy.setParms(surface, screenWidth, screenHeight);
                 }
             }
         });
@@ -1019,15 +1009,19 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             return;
         }
         if (surfaceCallback != null) {
-            surfaceView.getHolder().removeCallback(surfaceCallback);
+            surfaceView.setSurfaceTextureListener(null);
         }
-        surfaceCallback = new SurfaceHolder.Callback() {
+        surfaceCallback = new TextureView.SurfaceTextureListener() {
             @Override
-            public void surfaceCreated(SurfaceHolder holder) {
-                surface = holder.getSurface();
-                // 仅在用户主动发起连接（first_time）且服务未绑定时启动服务。
-                // 横屏旋转/退出后 surface 重建时（first_time=false）不重启服务，
-                // 否则会误启动 scrcpy 会话，导致与下次连接冲突。
+            public void onSurfaceTextureAvailable(SurfaceTexture st, int width, int height) {
+                if (surface != null) {
+                    surface.release();
+                }
+                surfaceTexture = st;
+                surface = new Surface(st);
+                surfaceView.setClickable(true);
+                // Start the service only for a user-initiated connection.
+                // Do not restart it when the TextureView is recreated after rotation.
                 if (!serviceBound && first_time) {
                     start_Scrcpy_service();
                 } else if (scrcpy != null && isSurfaceReady(surface)) {
@@ -1037,26 +1031,40 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             }
 
             @Override
-            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-                surface = holder.getSurface();
-                if (serviceBound && scrcpy != null && isSurfaceReady(surface)) {
-                    scrcpy.setParms(surface, screenWidth, screenHeight);
+            public void onSurfaceTextureSizeChanged(SurfaceTexture st, int width, int height) {
+                if (serviceBound && scrcpy != null && surface != null && isSurfaceReady(surface)) {
                     refreshMirrorLayout();
                 }
             }
 
             @Override
-            public void surfaceDestroyed(SurfaceHolder holder) {
-                surface = null;
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
+                if (surface != null) {
+                    surface.release();
+                    surface = null;
+                }
+                surfaceTexture = null;
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture st) {
             }
         };
-        surfaceView.getHolder().addCallback(surfaceCallback);
+        surfaceView.setSurfaceTextureListener(surfaceCallback);
+        if (surfaceView.isAvailable() && surfaceTexture == null) {
+            SurfaceTexture st = surfaceView.getSurfaceTexture();
+            if (st != null) {
+                surfaceCallback.onSurfaceTextureAvailable(st, surfaceView.getWidth(), surfaceView.getHeight());
+            }
+        }
     }
 
     private void setupMirrorContentView() {
         syncLandscapeFromConfiguration();
+        fullscreenMode = false;
         setMirrorContentView();
-        applyMirrorImmersiveMode();
+        applyFullscreenMode();
         bindMirrorSurfaceHolder();
         setupMirrorControls();
         setupNavBar();
@@ -1068,6 +1076,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         sleepOverlay = findViewById(R.id.sleep_overlay);
         flipHButton = findViewById(R.id.button_flip_h);
         flipVButton = findViewById(R.id.button_flip_v);
+        fullscreenButton = findViewById(R.id.button_fullscreen);
         Button sleepButton = findViewById(R.id.button_sleep);
         if (flipHButton != null) {
             flipHButton.setOnClickListener(v -> {
@@ -1079,6 +1088,12 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             flipVButton.setOnClickListener(v -> {
                 flipVertical = !flipVertical;
                 applySurfaceFlip();
+            });
+        }
+        if (fullscreenButton != null) {
+            fullscreenButton.setOnClickListener(v -> {
+                fullscreenMode = !fullscreenMode;
+                applyFullscreenMode();
             });
         }
         if (sleepButton != null) {
@@ -1108,11 +1123,32 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             surfaceView.setScaleX(flipHorizontal ? -1f : 1f);
             surfaceView.setScaleY(flipVertical ? -1f : 1f);
         }
+        if (scrcpy != null) {
+            scrcpy.setFlip(flipHorizontal, flipVertical);
+        }
         if (flipHButton != null) {
             flipHButton.setAlpha(flipHorizontal ? 0.45f : 1f);
         }
         if (flipVButton != null) {
             flipVButton.setAlpha(flipVertical ? 0.45f : 1f);
+        }
+    }
+
+    private void applyFullscreenMode() {
+        final View decorView = getWindow().getDecorView();
+        if (fullscreenMode) {
+            decorView.setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        } else {
+            decorView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        }
+        if (fullscreenButton != null) {
+            fullscreenButton.setText(fullscreenMode ? R.string.exit_fullscreen : R.string.fullscreen);
         }
     }
 
@@ -1364,21 +1400,14 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             startStatusMonitor();
         }
         if (!first_time && !result_of_Rotation) {
-            final View decorView = getWindow().getDecorView();
-            decorView.setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            applyFullscreenMode();
             if (serviceBound) {
-                if (surfaceView != null) {
-                    Surface currentSurface = surfaceView.getHolder().getSurface();
-                    if (isSurfaceReady(currentSurface)) {
-                        surface = currentSurface;
-                        scrcpy.setParms(surface, screenWidth, screenHeight);
-                    }
+                if (surface != null && isSurfaceReady(surface)) {
+                    scrcpy.setParms(surface, screenWidth, screenHeight);
+                } else if (surfaceView != null && surfaceView.isAvailable()
+                        && surfaceView.getSurfaceTexture() != null) {
+                    surface = new Surface(surfaceView.getSurfaceTexture());
+                    scrcpy.setParms(surface, screenWidth, screenHeight);
                 }
                 scrcpy.resume();
             }
