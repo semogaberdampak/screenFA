@@ -11,5 +11,7 @@
 /.idea
 app/src/main/assets/scrcpy-server.jar
 *.jks
+app/scrcpy.jks
+screenfa-secret*.txt
 PROJECT_OVERVIEW.md
 
