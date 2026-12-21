@@ -1,5 +1,6 @@
 package org.server.scrcpy.wrappers;
 
+import android.annotation.SuppressLint;
 import android.os.IInterface;
 import android.view.InputEvent;
 
@@ -8,6 +9,7 @@ import org.server.scrcpy.Ln;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
+@SuppressLint("PrivateApi,BlockedPrivateApi")
 public final class InputManager {
 
     public static final int INJECT_INPUT_EVENT_MODE_ASYNC = 0;
