@@ -117,7 +117,8 @@ public class VideoDecoder {
         @SuppressWarnings("deprecation")
         public void decodeSample(byte[] data, int offset, int size, long presentationTimeUs, int flags) {
             if (mIsConfigured.get() && mIsRunning.get()) {
-                int index = mCodec.dequeueInputBuffer(-1);
+                // Short timeout: never block the stream reader thread forever.
+                int index = mCodec.dequeueInputBuffer(10_000);
                 if (index >= 0) {
                     ByteBuffer buffer;
 

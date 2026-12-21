@@ -21,6 +21,8 @@ public class Dialog implements Runnable {
     private final Runnable helpDismiss;
 
     private boolean isEdit = false;
+    private String positiveLabel;
+    private String negativeLabel;
 
     private AlertDialog alert;
     private EditCallback callback;
@@ -71,6 +73,13 @@ public class Dialog implements Runnable {
         this.calcelDismiss = calcelDismiss;
         this.helpDismiss = helpDismiss;
         this.callback = callback;
+    }
+
+    private Dialog(Activity activity, String title, String message, Runnable runOnDismiss, Runnable calcelDismiss,
+                   String positiveLabel, String negativeLabel) {
+        this(activity, title, message, "", runOnDismiss, calcelDismiss);
+        this.positiveLabel = positiveLabel;
+        this.negativeLabel = negativeLabel;
     }
 
     public static int curDialogCount() {
@@ -132,6 +141,16 @@ public class Dialog implements Runnable {
     }
 
     /**
+     * Dialog with custom button labels. Using a non-null negative action always shows the negative button.
+     */
+    public static void displayDialog(Activity activity, String title, String message,
+                                     String positiveLabel, Runnable runOnDismiss,
+                                     String negativeLabel, Runnable calcelDismiss) {
+        activity.runOnUiThread(new Dialog(activity, title, message, runOnDismiss, calcelDismiss,
+                positiveLabel, negativeLabel));
+    }
+
+    /**
      * 弹出带 帮助 按钮的
      */
     public static void displayDialog(Activity activity, String title, String message,
@@ -170,7 +189,9 @@ public class Dialog implements Runnable {
             alert.setMessage(message);
         }
 
-        alert.setButton(AlertDialog.BUTTON_POSITIVE, activity.getResources().getText(android.R.string.ok), new DialogInterface.OnClickListener() {
+        CharSequence positiveText = TextUtils.isEmpty(positiveLabel)
+                ? activity.getResources().getText(android.R.string.ok) : positiveLabel;
+        alert.setButton(AlertDialog.BUTTON_POSITIVE, positiveText, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface dialog, int which) {
                 synchronized (rundownDialogs) {
                     rundownDialogs.remove(Dialog.this);
@@ -186,7 +207,9 @@ public class Dialog implements Runnable {
             }
         });
         if (calcelDismiss != null || isEdit) {
-            alert.setButton(AlertDialog.BUTTON_NEGATIVE, activity.getResources().getText(android.R.string.cancel), new DialogInterface.OnClickListener() {
+            CharSequence negativeText = TextUtils.isEmpty(negativeLabel)
+                    ? activity.getResources().getText(android.R.string.cancel) : negativeLabel;
+            alert.setButton(AlertDialog.BUTTON_NEGATIVE, negativeText, new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
                     synchronized (rundownDialogs) {

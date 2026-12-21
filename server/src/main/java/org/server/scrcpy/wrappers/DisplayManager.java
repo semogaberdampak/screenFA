@@ -143,10 +143,10 @@ public final class DisplayManager {
         int density = dpi > 0 ? dpi : 160;
         Ln.i("Creating AUTO_MIRROR VirtualDisplay dpi=" + density + " " + width + "x" + height);
         try {
-            return createNewVirtualDisplay(name, width, height, density, surface, 0x00000010);
-        } catch (Exception e) {
-            Ln.e("AUTO_MIRROR VirtualDisplay failed, trying PUBLIC|AUTO_MIRROR", e);
             return createNewVirtualDisplay(name, width, height, density, surface, 0x00000001 | 0x00000010);
+        } catch (Exception e) {
+            Ln.e("PUBLIC|AUTO_MIRROR VirtualDisplay failed, trying AUTO_MIRROR", e);
+            return createNewVirtualDisplay(name, width, height, density, surface, 0x00000010);
         }
     }
 }

@@ -17,15 +17,19 @@ import org.client.scrcpy.model.CommandPacket;
 import org.client.scrcpy.model.ControlPacket;
 import org.client.scrcpy.model.MediaPacket;
 import org.client.scrcpy.model.VideoPacket;
+import org.client.scrcpy.utils.SessionLog;
 import org.client.scrcpy.utils.Util;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PushbackInputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.util.LinkedList;
 import java.util.Queue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -359,7 +363,8 @@ public class Scrcpy extends Service {
                 } else {
                     waitResolutionCount = 20; // 2s sui retry
                 }
-                dataInputStream = new DataInputStream(socket.getInputStream());
+                PushbackInputStream pushbackInputStream = new PushbackInputStream(socket.getInputStream(), 16);
+                dataInputStream = new DataInputStream(pushbackInputStream);
                 while (dataInputStream.available() <= 0 && waitResolutionCount > 0) {
                     waitResolutionCount--;
                     try {
@@ -389,16 +394,20 @@ public class Scrcpy extends Service {
                 remote_video_resolution[1] = handshake[3];
                 Log.i("Scrcpy", "Handshake device=" + handshake[0] + "x" + handshake[1]
                         + " video=" + handshake[2] + "x" + handshake[3]);
+                SessionLog.i("Handshake device=" + handshake[0] + "x" + handshake[1]
+                        + " video=" + handshake[2] + "x" + handshake[3]);
 
                 socketInputStream = dataInputStream;
                 socketOutputStream = dataOutputStream;
 
                 socket_status = true;
+                SessionLog.i("Socket connected to scrcpy server");
 
-                loop(dataInputStream, dataOutputStream, delay);
+                loop(dataInputStream, dataOutputStream, delay, pushbackInputStream, socket);
 
             } catch (Exception e) {
                 e.printStackTrace();
+                SessionLog.e("Connection error: " + e);
                 if (LetServceRunning.get()) {
                     attempts--;
                     if (attempts < 0) {
@@ -461,9 +470,12 @@ public class Scrcpy extends Service {
         return false;
     }
 
-    private void loop(DataInputStream dataInputStream, DataOutputStream dataOutputStream, int delay) throws InterruptedException {
+    private void loop(DataInputStream dataInputStream, DataOutputStream dataOutputStream, int delay,
+                      PushbackInputStream pushbackInputStream, Socket socket) throws InterruptedException {
         VideoPacket.StreamSettings streamSettings = null;
         byte[] packetSize = new byte[4];
+        boolean loggedConfig = false;
+        boolean loggedFirstFrame = false;
 
         // 由于网络传输存在延迟，丢弃数据包计数
         long lastVideoOffset = 0;
@@ -505,6 +517,27 @@ public class Scrcpy extends Service {
                     dataOutputStream.flush();
                 }
 
+                if (dataInputStream.available() <= 0) {
+                    // available()==0 is also returned after the server closes the socket.
+                    // Probe with a short timeout so EOF is detected instead of staying black forever.
+                    int oldTimeout = socket.getSoTimeout();
+                    try {
+                        socket.setSoTimeout(20);
+                        int b = pushbackInputStream.read();
+                        if (b == -1) {
+                            throw new EOFException("scrcpy server closed the connection");
+                        }
+                        pushbackInputStream.unread(b);
+                    } catch (SocketTimeoutException ignore) {
+                        // No data and socket still open.
+                    } finally {
+                        try {
+                            socket.setSoTimeout(oldTimeout);
+                        } catch (Exception ignore) {
+                        }
+                    }
+                }
+
                 if (dataInputStream.available() > 0) {
                     waitEvent = false;
                     dataInputStream.readFully(packetSize, 0, 4);
@@ -530,6 +563,10 @@ public class Scrcpy extends Service {
                             System.arraycopy(packet, videoPacket.headLength(), data, 0, dataLength);
                             streamSettings = VideoPacket.getStreamSettings(data, "video/hevc".equals(videoMimeType));
                             pendingConfigure = true;
+                            if (!loggedConfig) {
+                                loggedConfig = true;
+                                SessionLog.i("Video CONFIG received (" + data.length + " bytes)");
+                            }
                             if (!first_time) {
                                 applyRemoteRotation();
                                 if (serviceCallbacks != null) {
@@ -563,6 +600,10 @@ public class Scrcpy extends Service {
                             // Software encoder: non scartare i P-frame sotto ~1s, altrimenti
                             // si attende un keyframe e lo specchio sembra lento/a scatti.
                             if (videoPacket.flag == VideoPacket.Flag.KEY_FRAME) {
+                                if (!loggedFirstFrame) {
+                                    loggedFirstFrame = true;
+                                    SessionLog.i("First video key frame received (" + packet.length + " bytes)");
+                                }
                                 waitKeyFrame = false;
                                 if (latencyMs > 1500) {
                                     lastVideoOffset = System.currentTimeMillis() - (videoPacket.presentationTimeStamp / 1000);
@@ -615,6 +656,7 @@ public class Scrcpy extends Service {
                 }
             } catch (IOException e) {
                 Log.e("Scrcpy", "IOException: " + e.getMessage());
+                SessionLog.e("Stream IOException: " + e.getMessage());
                 e.printStackTrace();
                 // The socket is closed or reset: stop the loop and tell the UI.
                 if (LetServceRunning.get()) {

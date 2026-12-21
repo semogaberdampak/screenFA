@@ -1279,17 +1279,22 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
 
     @Override
     public void errorDisconnect() {
-        // 必须退出
-        // 退出重连
         Dialog.displayDialog(this, getString(R.string.disconnect),
-                getString(R.string.disconnect_ask), () -> {
+                getString(R.string.disconnect_ask),
+                getString(R.string.action_reconnect), () -> {
                     if (serviceBound) {
                         showMainView();
                         first_time = true;
                     } else {
                         MainActivity.this.finish();
                     }
-                }, false);
+                },
+                getString(R.string.action_exit), () -> {
+                    if (serviceBound) {
+                        showMainView(true);
+                    }
+                    finishAndRemoveTask();
+                });
     }
 
     @Override

@@ -125,6 +125,11 @@ public class SendCommands {
         // 开启本地端口 forward 转发
         Log.i("Scrcpy", "开启本地端口转发");
         AdbHelper.adbCmd(App.mContext, "-s", ip + ":" + port, "forward", "tcp:" + serverport, "tcp:" + 7007);
+        // Wake the HOST and dismiss a non-secure keyguard so the encoder gets frames.
+        // On some Android versions the encoder sends no frame while the screen is off,
+        // which makes the client stay on a black screen.
+        AdbHelper.adbCmd(App.mContext, "-s", ip + ":" + port, "shell", "input", "keyevent", "224");
+        AdbHelper.adbCmd(App.mContext, "-s", ip + ":" + port, "shell", "wm", "dismiss-keyguard");
         return CmdStatus.SUCCESS;
     }
 

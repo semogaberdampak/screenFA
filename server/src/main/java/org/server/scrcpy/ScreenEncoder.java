@@ -195,28 +195,14 @@ public class ScreenEncoder implements Device.RotationListener {
     }
 
     private MediaFormat createFormat(int bitRate, int frameRate, int iFrameInterval) {
+        // Keep only standard keys: optional tuning keys make some Android 14/15/16
+        // hardware and software encoders fail configure() and leave a black screen.
         MediaFormat format = new MediaFormat();
         format.setString(MediaFormat.KEY_MIME, mimeType);
         format.setInteger(MediaFormat.KEY_BIT_RATE, bitRate);
         format.setInteger(MediaFormat.KEY_FRAME_RATE, frameRate);
         format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, iFrameInterval);
-        format.setInteger("max-bframes", 0);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            format.setInteger(MediaFormat.KEY_PRIORITY, 0);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            format.setInteger(MediaFormat.KEY_LATENCY, 1);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            format.setInteger(MediaFormat.KEY_OPERATING_RATE, frameRate);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
-        }
         format.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000);
         return format;
     }
@@ -407,8 +393,13 @@ public class ScreenEncoder implements Device.RotationListener {
             if (outputBufferId == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 if (!gotFrame) {
                     noFrameCount++;
-                    if (noFrameCount > 6) {
-                        throw new IllegalStateException("Encoder produced no frames");
+                    // Some Android versions (for example Android 16 with the HOST screen off)
+                    // produce no frame until the screen is turned on. Do not kill the session:
+                    // keep waiting and request a key frame periodically so mirroring starts
+                    // as soon as a frame is available.
+                    if (noFrameCount % 10 == 0) {
+                        Ln.w("Encoder produced no frame yet, still waiting");
+                        asyncRequestKeyFrame();
                     }
                 }
                 continue;

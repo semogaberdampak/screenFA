@@ -41,6 +41,9 @@ public class ScreenCapture {
             virtualDisplay = ServiceManager.getDisplayManager()
                     .createVirtualDisplay("scrcpy", videoRect.width(), videoRect.height(),
                             device.getDisplayId(), surface);
+            if (virtualDisplay == null) {
+                throw new IllegalStateException("DisplayManager returned null display");
+            }
             Ln.i("Display: using DisplayManager API (mirror displayId=" + device.getDisplayId()
                     + " " + videoRect.width() + "x" + videoRect.height() + ")");
             return;
