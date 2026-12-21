@@ -44,16 +44,21 @@ public class VideoDecoder {
     }
 
     public void stop() {
+        mIsConfigured.set(false);
         if (mWorker != null) {
             mWorker.setRunning(false);
             mWorker = null;
-            mIsConfigured.set(false);
-            if (mCodec != null) {
-                try {
-                    mCodec.stop();
-                } catch (Exception ignore) {
-                }
+        }
+        if (mCodec != null) {
+            try {
+                mCodec.stop();
+            } catch (Exception ignore) {
             }
+            try {
+                mCodec.release();
+            } catch (Exception ignore) {
+            }
+            mCodec = null;
         }
     }
 

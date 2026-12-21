@@ -63,6 +63,7 @@ public class Scrcpy extends Service {
     private boolean socket_status = false;
 
     private String videoMimeType = "video/avc";
+    private volatile byte[] lastConfigData = null;
     private volatile boolean flipHorizontal = false;
     private volatile boolean flipVertical = false;
 
@@ -174,6 +175,14 @@ public class Scrcpy extends Service {
     public void resume() {
         if (videoDecoder != null) {
             videoDecoder.start();
+            // The codec is stopped while sleeping/paused. Re-configure it from the
+            // last SPS/PPS so frames can render again without the server resending CONFIG.
+            byte[] configData = lastConfigData;
+            if (configData != null) {
+                VideoPacket.StreamSettings settings = VideoPacket.getStreamSettings(
+                        configData, "video/hevc".equals(videoMimeType));
+                tryConfigureVideoDecoder(settings);
+            }
         }
         if (audioDecoder != null) {
             audioDecoder.start();
@@ -579,6 +588,7 @@ public class Scrcpy extends Service {
                             int dataLength = packet.length - videoPacket.headLength();
                             byte[] data = new byte[dataLength];
                             System.arraycopy(packet, videoPacket.headLength(), data, 0, dataLength);
+                            lastConfigData = data;
                             streamSettings = VideoPacket.getStreamSettings(data, "video/hevc".equals(videoMimeType));
                             pendingConfigure = true;
                             if (!loggedConfig) {

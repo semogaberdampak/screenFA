@@ -125,7 +125,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
     private Button flipHButton;
     private Button flipVButton;
     private Button fullscreenButton;
-    private GestureDetector sleepGestureDetector;
+    private long lastSleepTapTime = 0;
 
 // USB ADB support
     private static final String ACTION_USB_PERMISSION = "org.client.scrcpy.USB_PERMISSION";
@@ -1099,18 +1099,17 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
         if (sleepButton != null) {
             sleepButton.setOnClickListener(v -> enterSleepMode());
         }
-        if (sleepGestureDetector == null) {
-            sleepGestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
-                @Override
-                public boolean onDoubleTap(MotionEvent e) {
-                    exitSleepMode();
-                    return true;
-                }
-            });
-        }
         if (sleepOverlay != null) {
             sleepOverlay.setOnTouchListener((v, event) -> {
-                sleepGestureDetector.onTouchEvent(event);
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    long now = SystemClock.uptimeMillis();
+                    if (lastSleepTapTime != 0 && now - lastSleepTapTime <= 500) {
+                        lastSleepTapTime = 0;
+                        exitSleepMode();
+                    } else {
+                        lastSleepTapTime = now;
+                    }
+                }
                 return true;
             });
         }
@@ -1183,6 +1182,7 @@ public class MainActivity extends Activity implements Scrcpy.ServiceCallbacks, S
             return;
         }
         sleeping = false;
+        lastSleepTapTime = 0;
         restoreWindowBrightness();
         applyMirrorUiState();
         if (scrcpy != null) {

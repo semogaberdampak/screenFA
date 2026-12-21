@@ -14,8 +14,8 @@ android {
         buildConfig true
     }
 
-    def overrideVersionName = project.findProperty("versionName") ?: System.getenv("VERSION_NAME") ?: "1.7.5"
-    def overrideVersionCode = (project.findProperty("versionCode") ?: System.getenv("VERSION_CODE") ?: "10705").toString().toInteger()
+    def overrideVersionName = project.findProperty("versionName") ?: System.getenv("VERSION_NAME") ?: "1.7.6"
+    def overrideVersionCode = (project.findProperty("versionCode") ?: System.getenv("VERSION_CODE") ?: "10706").toString().toInteger()
 
     defaultConfig {
         minSdkVersion 21
