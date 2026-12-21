@@ -59,7 +59,7 @@ android {
 
     productFlavors {
         scrcpy {
-            applicationId "org.client.scrcpy"
+            applicationId "com.awud.screenfa"
         }
     }
 
@@ -76,7 +76,7 @@ android {
 
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
-            outputFileName = "scrcpy-${variant.versionName}-r${variant.versionCode}-${variant.buildType.name}.apk"
+            outputFileName = "screenFA-${variant.versionName}-r${variant.versionCode}-${variant.buildType.name}.apk"
         }
     }
 }

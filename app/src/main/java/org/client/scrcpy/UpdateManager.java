@@ -167,7 +167,7 @@ public final class UpdateManager {
             connection = (HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
-            connection.setRequestProperty("User-Agent", "ScrcpyForAndroid");
+            connection.setRequestProperty("User-Agent", "screenFA");
             connection.setRequestProperty("Accept", "application/vnd.github+json");
             int code = connection.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
@@ -219,7 +219,7 @@ public final class UpdateManager {
             connection = (HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
-            connection.setRequestProperty("User-Agent", "ScrcpyForAndroid");
+            connection.setRequestProperty("User-Agent", "screenFA");
             connection.setInstanceFollowRedirects(true);
             int code = connection.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK) {
